@@ -1,0 +1,1 @@
+const r=require('express').Router(),c=require('./dashboard.controller'),{requireAuth,requireAdmin,requireApprovedSeller}=require('../../middleware/auth.middleware');r.get('/user',requireAuth,c.userStats);r.get('/seller',requireAuth,requireApprovedSeller,c.sellerStats);r.get('/admin',requireAuth,requireAdmin,c.adminStats);module.exports=r;
