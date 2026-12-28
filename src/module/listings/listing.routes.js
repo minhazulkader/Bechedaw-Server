@@ -1,0 +1,3 @@
+const r=require('express').Router(),c=require('./listing.controller'),{requireAuth,requireAdmin,requireApprovedSeller}=require('../../middleware/auth.middleware');
+const opt=(req,res,next)=>req.headers.authorization?requireAuth(req,res,next):next();
+r.get('/featured',c.featured);r.get('/',c.publicList);r.get('/mine',requireAuth,requireApprovedSeller,c.mine);r.get('/admin/all',requireAuth,requireAdmin,c.adminList);r.post('/',requireAuth,requireApprovedSeller,c.create);r.get('/:id',opt,c.getOne);r.put('/:id',requireAuth,requireApprovedSeller,c.update);r.delete('/:id',requireAuth,c.remove);r.patch('/:id/admin',requireAuth,requireAdmin,c.adminSet);module.exports=r;
