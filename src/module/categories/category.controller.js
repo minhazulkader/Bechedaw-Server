@@ -1,0 +1,5 @@
+const Category=require('./category.model'),Listing=require('../listings/listing.model'),ApiError=require('../../utils/ApiError');
+exports.list=async(req,res,next)=>{try{res.json({success:true,data:await Category.find().sort({name:1})})}catch(e){next(e)}};
+exports.create=async(req,res,next)=>{try{res.status(201).json({success:true,data:await Category.create({name:req.body.name,description:req.body.description||'',icon:req.body.icon||'🏷️',image:req.body.image||''})})}catch(e){next(e)}};
+exports.update=async(req,res,next)=>{try{const d=await Category.findByIdAndUpdate(req.params.id,req.body,{new:true,runValidators:true});if(!d)throw new ApiError(404,'Category not found');res.json({success:true,data:d})}catch(e){next(e)}};
+exports.remove=async(req,res,next)=>{try{if(await Listing.countDocuments({category:req.params.id}))throw new ApiError(422,'Cannot delete category with listings');await Category.findByIdAndDelete(req.params.id);res.json({success:true,message:'Deleted'})}catch(e){next(e)}};

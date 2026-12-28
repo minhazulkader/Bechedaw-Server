@@ -1,0 +1,1 @@
+const r=require('express').Router(),c=require('./category.controller'),{requireAuth,requireAdmin}=require('../../middleware/auth.middleware');r.get('/',c.list);r.post('/',requireAuth,requireAdmin,c.create);r.put('/:id',requireAuth,requireAdmin,c.update);r.delete('/:id',requireAuth,requireAdmin,c.remove);module.exports=r;
