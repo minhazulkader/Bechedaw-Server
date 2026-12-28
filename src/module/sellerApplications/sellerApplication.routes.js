@@ -1,0 +1,1 @@
+const r=require('express').Router(),c=require('./sellerApplication.controller'),{requireAuth,requireAdmin}=require('../../middleware/auth.middleware');r.post('/',requireAuth,c.apply);r.get('/mine',requireAuth,c.mine);r.get('/',requireAuth,requireAdmin,c.list);r.patch('/:id',requireAuth,requireAdmin,c.decide);module.exports=r;
