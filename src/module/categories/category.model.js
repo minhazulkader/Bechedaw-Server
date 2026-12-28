@@ -1,0 +1,1 @@
+const {Schema,model}=require('mongoose');module.exports=model('Category',new Schema({name:{type:String,required:true,unique:true,trim:true,maxlength:80},description:{type:String,default:'',maxlength:500},icon:{type:String,default:'🏷️'},image:{type:String,default:''}},{timestamps:true}));

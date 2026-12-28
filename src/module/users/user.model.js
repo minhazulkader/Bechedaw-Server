@@ -1,0 +1,3 @@
+const {Schema,model}=require('mongoose');
+const s=new Schema({name:{type:String,required:true,trim:true,maxlength:100},email:{type:String,required:true,unique:true,lowercase:true,trim:true},emailVerified:{type:Boolean,default:false},image:{type:String,default:''},role:{type:String,enum:['admin','user','seller'],default:'user',index:true},sellerStatus:{type:String,enum:['none','pending','approved','rejected','suspended'],default:'none',index:true},banned:{type:Boolean,default:false},phone:{type:String,default:'',maxlength:30},address:{type:String,default:'',maxlength:300},businessName:{type:String,default:'',maxlength:120},businessDescription:{type:String,default:'',maxlength:1000}},{timestamps:true,strict:false,collection:'user'});
+module.exports=model('User',s);

@@ -1,0 +1,1 @@
+const {Schema,model}=require('mongoose');const s=new Schema({user:{type:Schema.Types.ObjectId,ref:'User',required:true,index:true},listing:{type:Schema.Types.ObjectId,ref:'Listing',required:true,index:true}},{timestamps:true});s.index({user:1,listing:1},{unique:true});module.exports=model('Wishlist',s);
