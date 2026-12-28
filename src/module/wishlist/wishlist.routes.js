@@ -1,0 +1,1 @@
+const r=require('express').Router(),c=require('./wishlist.controller'),{requireAuth}=require('../../middleware/auth.middleware');r.get('/',requireAuth,c.list);r.post('/',requireAuth,c.add);r.delete('/:listingId',requireAuth,c.remove);module.exports=r;

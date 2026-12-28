@@ -1,0 +1,1 @@
+const r=require('express').Router(),c=require('./notification.controller'),{requireAuth}=require('../../middleware/auth.middleware');r.get('/',requireAuth,c.list);r.patch('/read-all',requireAuth,c.markAll);r.patch('/:id/read',requireAuth,c.markRead);module.exports=r;

@@ -1,0 +1,1 @@
+const r=require('express').Router(),c=require('./review.controller'),{requireAuth,requireAdmin}=require('../../middleware/auth.middleware');r.post('/',requireAuth,c.create);r.get('/mine',requireAuth,c.mine);r.get('/listing/:listingId',c.forListing);r.get('/admin/all',requireAuth,requireAdmin,c.adminList);r.delete('/:id',requireAuth,requireAdmin,c.remove);module.exports=r;
