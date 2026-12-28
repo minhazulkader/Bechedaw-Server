@@ -1,0 +1,1 @@
+const r=require('express').Router(),c=require('./payment.controller'),{requireAuth,requireAdmin}=require('../../middleware/auth.middleware');r.post('/checkout',requireAuth,c.checkout);r.post('/checkout-verify',requireAuth,c.verify);r.get('/mine',requireAuth,c.listMine);r.get('/admin/all',requireAuth,requireAdmin,c.listAdmin);module.exports=r;
