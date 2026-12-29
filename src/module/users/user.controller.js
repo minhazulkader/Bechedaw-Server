@@ -1,7 +1,7 @@
 const User=require('./user.model');const ApiError=require('../../utils/ApiError');
 const pub=u=>{const o=u.toObject();delete o.password;return o};
 exports.me=async(req,res)=>res.json({success:true,data:pub(req.user)});
-exports.updateProfile=async(req,res,next)=>{try{['name','image','phone','address','businessName','businessDescription'].forEach(k=>{if(req.body[k]!==undefined)req.user[k]=String(req.body[k]).slice(0,1000)});await req.user.save();res.json({success:true,data:pub(req.user)})}catch(e){next(e)}};
+exports.updateProfile=async(req,res,next)=>{try{if(req.body.image!==undefined){const img=String(req.body.image).trim().slice(0,1000);if(img&&!/^https?:\/\//i.test(img))throw new ApiError(422,'Profile image must be a valid http(s) URL');req.user.image=img}['name','phone','address','businessName','businessDescription'].forEach(k=>{if(req.body[k]!==undefined)req.user[k]=String(req.body[k]).slice(0,1000)});await req.user.save();res.json({success:true,data:pub(req.user)})}catch(e){next(e)}};
 const esc=s=>String(s).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 exports.list=async(req,res,next)=>{try{const q={};if(req.query.search){const rx=new RegExp(esc(req.query.search),'i');q.$or=[{name:rx},{email:rx}]}if(req.query.role)q.role=req.query.role;res.json({success:true,data:(await User.find(q).sort({createdAt:-1}).limit(200)).map(pub)})}catch(e){next(e)}};
 exports.setBan=async(req,res,next)=>{try{const u=await User.findById(req.params.id);if(!u)throw new ApiError(404,'User not found');if(u.role==='admin')throw new ApiError(422,'Cannot ban an admin');u.banned=!!req.body.banned;if(req.body.banned&&u.role==='seller')u.sellerStatus='suspended';await u.save();res.json({success:true,data:pub(u)})}catch(e){next(e)}};
