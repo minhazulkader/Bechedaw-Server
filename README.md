@@ -2,6 +2,8 @@
 
 Express.js and MongoDB REST API powering **Bechedaw**, handling authentication verification, role-based access control, marketplace listings, seller onboarding, orders, BDT Stripe Checkout verification, reviews, wishlist, notifications, and analytics.
 
+- **Live Backend API**: https://bechedaw-api-egt9.onrender.com
+- **Live Frontend Website**: https://bechedaw-marketplace.vercel.app
 - **Server repository**: https://github.com/minhazulkader/Bechedaw-Server
 - **Client repository**: https://github.com/minhazulkader/Bechedaw-Client
 
@@ -13,20 +15,21 @@ Express.js and MongoDB REST API powering **Bechedaw**, handling authentication v
 - **Listings** (`/api/listings`): Public browse with search, category (`ObjectId`-guarded), condition, location, BDT price range, sort, and pagination; featured list; canonical slug + MongoDB ID lookup; seller create/edit/soft-remove with stock management; admin moderation, sorting, and featuring.
 - **Seller Applications** (`/api/seller-applications`): Buyer apply (keeps buyer role until approved), own status lookup, admin review/approve/reject with status enum validation and audit timestamps.
 - **Orders** (`/api/orders`): Buyer order history, seller sales (paid-only confirm/ship guard), admin filterable orders (search, status, payment status, date range), ownership-checked detail & escaped printable HTML invoice (`/:id/invoice`), status transitions & refund flags.
-- **Payments** (`/api/payments`): Server-priced BDT Stripe Checkout session creation (`no webhooks`), idempotent `/checkout-verify` verifying buyer ownership, currency, and minor-unit total, atomic stock decrement, buyer payment history, and admin transactions list.
+- **Payments** (`/api/payments`): Server-priced BDT Stripe Checkout session creation (`client_reference_id` + `customer_email`), idempotent `/checkout-verify` and optional `/webhook` verifying buyer ownership, currency, and minor-unit total, atomic stock decrement, buyer payment history, and admin transactions list.
+- **Realtime Events** (`/api/events`): Role-aware authenticated SSE stream (`/stream`) and public catalog stream (`/public`).
 - **Wishlist** (`/api/wishlist`): User-scoped add (duplicate `409`), list, and remove.
 - **Reviews** (`/api/reviews`): Delivered-only, one-review-per-order enforcement, public listing reviews, buyer review history, and admin moderation.
 - **Notifications** (`/api/notifications`): User-scoped list, mark read, and mark all read.
 - **Dashboards** (`/api/dashboard`): MongoDB aggregation endpoints for Buyer (`/user`), approved Seller (`/seller`), and Admin (`/admin`).
 - **Assistant Context** (`/api/assistant/context`): Tokenized search returning live approved, in-stock listings (`$and` combined stock + keyword filter).
 
-## Tech Stack
+## Tech Stack & Key npm Packages
 
-- **Runtime & Framework**: Node.js, Express 4
-- **Database**: MongoDB with Mongoose 8
+- **Runtime & Framework**: Node.js, `express` 4, `dotenv`
+- **Database**: MongoDB with `mongoose` 8
 - **Auth Verification**: `jose` (Better Auth JWKS primary, pinned HS256 secret fallback) with per-request MongoDB user reload & ban check
-- **Payments**: Stripe SDK 17 (BDT Checkout Sessions + server-side verification)
-- **Security**: `helmet`, normalized `cors` allowlist, `express-rate-limit` (600 req / 15 min), JSON limit `1mb`, `trust proxy` enabled, masked unexpected 5xx error messages
+- **Payments**: `stripe` SDK 17 (BDT Checkout Sessions + server-side verification & webhook support)
+- **Security**: `helmet`, `cors`, `express-rate-limit` (600 req / 15 min), JSON limit `1mb`, `trust proxy` enabled, masked unexpected 5xx error messages
 
 ## Project Structure
 
@@ -77,6 +80,7 @@ Configure these in `.env` locally and in **Render → Environment** for producti
 | `FRONTEND_URL` | Yes | Primary frontend origin used for Stripe redirect fallbacks |
 | `CORS_ORIGIN` | Yes | Comma-separated allowed frontend origins (no trailing slashes required) |
 | `STRIPE_SECRET_KEY` | For payments | Stripe secret key (`sk_test_...` for test mode); checkout returns `503` if unset |
+| `STRIPE_WEBHOOK_SECRET` | Optional | Stripe webhook signing secret (`whsec_...`) for `POST /api/payments/webhook` |
 | `STRIPE_SUCCESS_URL` | Optional | Override success redirect (must include `{CHECKOUT_SESSION_ID}`) |
 | `STRIPE_CANCEL_URL` | Optional | Override cancel redirect (e.g. `<FRONTEND_URL>/listings?payment=cancelled`) |
 | `DEMO_SELLER_EMAIL` | Optional | Used only by `npm run seed` to attach sample listings to an approved seller |

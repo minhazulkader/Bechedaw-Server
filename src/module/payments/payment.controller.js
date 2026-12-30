@@ -204,6 +204,8 @@ exports.checkout = async (req, res, next) => {
       session = await s.checkout.sessions.create({
         mode: 'payment',
         payment_method_types: ['card'],
+        client_reference_id: String(order._id),
+        ...(req.user.email ? { customer_email: req.user.email } : {}),
         line_items: [
           {
             price_data: {
