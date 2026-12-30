@@ -78,7 +78,7 @@ async function finalizePaidCheckout({ session, payment, requireBuyerId = null })
       ? session.payment_intent
       : session.payment_intent?.id || '';
 
-  // Atomic conditional transition guarantees only one concurrent caller (verify or webhook) fulfills the order.
+  // Atomic conditional transition guarantees only one concurrent verification call fulfills the order.
   const claimed = await Payment.findOneAndUpdate(
     { _id: payment._id, status: { $in: ['pending', 'failed'] } },
     {
@@ -295,51 +295,6 @@ exports.verify = async (req, res, next) => {
     res.json({ success: true, data: updated });
   } catch (e) {
     next(e);
-  }
-};
-
-exports.webhook = async (req, res) => {
-  const secret = process.env.STRIPE_WEBHOOK_SECRET;
-  if (!secret || !process.env.STRIPE_SECRET_KEY) {
-    return res.status(503).json({ success: false, message: 'Stripe webhook is not configured on the server' });
-  }
-  const sig = req.headers['stripe-signature'];
-  if (!sig) {
-    return res.status(400).json({ success: false, message: 'Missing stripe-signature header' });
-  }
-  if (!Buffer.isBuffer(req.body)) {
-    return res.status(400).json({ success: false, message: 'Raw request body is required for webhook verification' });
-  }
-
-  let event;
-  try {
-    const s = stripe();
-    event = s.webhooks.constructEvent(req.body, sig, secret);
-  } catch {
-    return res.status(400).json({ success: false, message: 'Invalid webhook signature' });
-  }
-
-  if (event.type !== 'checkout.session.completed') {
-    return res.json({ received: true, ignored: true });
-  }
-
-  try {
-    const session = event.data?.object;
-    if (!session?.id) {
-      return res.status(400).json({ success: false, message: 'Invalid checkout session payload' });
-    }
-    const payment = await Payment.findOne({ stripeSessionId: session.id });
-    if (!payment) {
-      return res.json({ received: true, matched: false });
-    }
-    const { alreadyProcessed } = await finalizePaidCheckout({ session, payment });
-    return res.json({ received: true, processed: !alreadyProcessed, alreadyProcessed });
-  } catch (e) {
-    if (e?.status && e.status >= 400 && e.status < 500) {
-      return res.status(e.status).json({ success: false, message: e.message });
-    }
-    console.error('Stripe webhook processing error:', e?.message || 'Unknown error');
-    return res.status(500).json({ success: false, message: 'Webhook processing failed' });
   }
 };
 
