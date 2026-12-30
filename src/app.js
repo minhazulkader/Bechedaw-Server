@@ -4,6 +4,7 @@ app.set('trust proxy',1);
 const allowedOrigins=(process.env.CORS_ORIGIN||process.env.FRONTEND_URL||'http://localhost:3000').split(',').map(s=>s.trim().replace(/\/+$/,'')).filter(Boolean);
 app.use(helmet());
 app.use(cors({origin:(origin,cb)=>{if(!origin)return cb(null,true);const clean=origin.trim().replace(/\/+$/,'');if(allowedOrigins.includes(clean))return cb(null,true);return cb(new Error('Not allowed by CORS'))},credentials:true}));
+app.post('/api/payments/webhook',express.raw({type:'application/json',limit:'1mb'}),require('./module/payments/payment.controller').webhook);
 app.use(express.json({limit:'1mb'}));
 app.use(rateLimit({windowMs:900000,max:600}));
 app.get('/health',(q,s)=>s.json({ok:true,service:'bechedaw-api'}));
