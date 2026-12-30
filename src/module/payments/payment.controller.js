@@ -14,6 +14,8 @@ const stripe = () => {
 };
 
 const toMinorUnits = (bdt) => Math.round(Number(bdt) * 100);
+const OBJECT_ID_RE = /^[0-9a-fA-F]{24}$/;
+const PHONE_RE = /^[+\d][\d\s\-()]{5,24}$/;
 
 const frontendBase = () =>
   (process.env.FRONTEND_URL || process.env.CORS_ORIGIN || 'http://localhost:3000')
@@ -160,10 +162,21 @@ async function finalizePaidCheckout({ session, payment, requireBuyerId = null })
 
 exports.checkout = async (req, res, next) => {
   try {
-    if (!req.body.listingId || !req.body.shippingAddress) {
-      throw new ApiError(422, 'listingId and shippingAddress are required');
+    const listingId = String(req.body.listingId || '').trim();
+    const shippingAddress = String(req.body.shippingAddress || '').trim();
+    const rawPhone =
+      req.body.phone !== undefined ? String(req.body.phone || '').trim() : String(req.user.phone || '').trim();
+
+    if (!listingId || !OBJECT_ID_RE.test(listingId)) {
+      throw new ApiError(422, 'A valid listingId is required');
     }
-    const listing = await Listing.findById(req.body.listingId);
+    if (shippingAddress.length < 5) {
+      throw new ApiError(422, 'Please provide a complete shipping address (at least 5 characters)');
+    }
+    if (rawPhone && (!PHONE_RE.test(rawPhone) || rawPhone.length > 30)) {
+      throw new ApiError(422, 'Please enter a valid contact phone number');
+    }
+    const listing = await Listing.findById(listingId);
     if (!listing || listing.status !== 'approved') {
       throw new ApiError(404, listing?.status === 'sold' ? 'This item is sold out' : 'Listing not available');
     }
@@ -184,8 +197,8 @@ exports.checkout = async (req, res, next) => {
       listing: listing._id,
       amount: listing.price,
       currency: 'bdt',
-      shippingAddress: String(req.body.shippingAddress).slice(0, 500),
-      phone: req.body.phone || '',
+      shippingAddress: shippingAddress.slice(0, 500),
+      phone: rawPhone.slice(0, 30),
       paymentStatus: 'pending',
       orderStatus: 'pending',
     });
