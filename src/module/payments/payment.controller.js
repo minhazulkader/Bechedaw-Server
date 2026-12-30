@@ -4,6 +4,7 @@ const Order = require('../orders/order.model');
 const Payment = require('./payment.model');
 const ApiError = require('../../utils/ApiError');
 const notify = require('../../utils/notify');
+const { emitToAdminsAndUsers, emitPublic } = require('../../utils/realtime');
 
 const stripe = () => {
   if (!process.env.STRIPE_SECRET_KEY) {
@@ -135,6 +136,25 @@ async function finalizePaidCheckout({ session, payment, requireBuyerId = null })
   await notify(order.seller, 'New sale', 'Payment verified for your item.', 'success', '/dashboard/seller/sales');
   await notify(order.buyer, 'Payment successful', 'Payment verified. Seller will ship soon.', 'success', '/dashboard/user/orders');
 
+  emitToAdminsAndUsers([order.buyer, order.seller], 'order:updated', {
+    entityId: String(order._id),
+    paymentStatus: 'paid',
+    action: 'paid',
+  });
+  emitToAdminsAndUsers([order.buyer, order.seller], 'payment:updated', {
+    entityId: String(claimed._id),
+    status: 'paid',
+    action: 'paid',
+  });
+  emitToAdminsAndUsers([order.seller], 'listing:updated', {
+    entityId: String(order.listing),
+    action: 'stock',
+  });
+  emitPublic('listing:public', {
+    entityId: String(order.listing),
+    action: 'stock',
+  });
+
   return { payment: claimed, alreadyProcessed: false };
 }
 
@@ -219,6 +239,17 @@ exports.checkout = async (req, res, next) => {
     payment.stripeSessionId = session.id;
     payment.transactionId = session.id;
     await payment.save();
+    emitToAdminsAndUsers([req.user._id, listing.seller], 'order:updated', {
+      entityId: String(order._id),
+      orderStatus: 'pending',
+      paymentStatus: 'pending',
+      action: 'created',
+    });
+    emitToAdminsAndUsers([req.user._id], 'payment:updated', {
+      entityId: String(payment._id),
+      status: 'pending',
+      action: 'created',
+    });
     res.status(201).json({
       success: true,
       data: {

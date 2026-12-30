@@ -1,6 +1,7 @@
 const Listing = require('./listing.model');
 const ApiError = require('../../utils/ApiError');
 const notify = require('../../utils/notify');
+const { emitToAdminsAndUsers, emitPublic } = require('../../utils/realtime');
 
 const esc = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const OBJECT_ID_RE = /^[0-9a-fA-F]{24}$/;
@@ -170,8 +171,9 @@ exports.getOne = async (req, res, next) => {
     const isPublic = ['approved', 'sold'].includes(d.status);
     if (!isPublic && !own) throw new ApiError(404, 'Listing not available');
 
+    const isRefresh = String(req.query.refresh || '') === '1';
     const result = withSlug(d);
-    if (isPublic && !own) {
+    if (isPublic && !own && !isRefresh) {
       result.views = (Number(d.views) || 0) + 1;
       // Non-blocking atomic increment removes an extra Atlas round-trip from response time.
       Listing.updateOne({ _id: d._id }, { $inc: { views: 1 } }).catch(() => {});
@@ -214,7 +216,14 @@ exports.create = async (req, res, next) => {
         : [],
       status: 'pending',
     });
-    res.status(201).json({ success: true, data: withSlug(created) });
+    const out = withSlug(created);
+    emitToAdminsAndUsers([created.seller], 'listing:updated', {
+      entityId: String(created._id),
+      status: created.status,
+      slug: out.slug,
+      action: 'created',
+    });
+    res.status(201).json({ success: true, data: out });
   } catch (e) {
     next(e);
   }
@@ -242,11 +251,27 @@ exports.update = async (req, res, next) => {
         : [];
     }
     if (!d.slug) d.slug = await uniqueSlug(d.title, d._id);
+    const prevStatus = d.status;
     if (req.body.stock !== undefined) d.stock = normStock(req.body.stock, 0, d.stock ?? 1);
     if (['rejected', 'removed'].includes(d.status)) d.status = 'pending';
     else if (d.status === 'sold' && typeof d.stock === 'number' && d.stock > 0) d.status = 'approved';
     await d.save();
-    res.json({ success: true, data: withSlug(d) });
+    const out = withSlug(d);
+    emitToAdminsAndUsers([d.seller], 'listing:updated', {
+      entityId: String(d._id),
+      status: d.status,
+      slug: out.slug,
+      action: 'updated',
+    });
+    if (['approved', 'sold'].includes(prevStatus) || ['approved', 'sold'].includes(d.status)) {
+      emitPublic('listing:public', {
+        entityId: String(d._id),
+        status: d.status,
+        slug: out.slug,
+        action: 'updated',
+      });
+    }
+    res.json({ success: true, data: out });
   } catch (e) {
     next(e);
   }
@@ -257,6 +282,18 @@ exports.remove = async (req, res, next) => {
     const d = await own(req, req.params.id);
     d.status = 'removed';
     await d.save();
+    emitToAdminsAndUsers([d.seller], 'listing:updated', {
+      entityId: String(d._id),
+      status: 'removed',
+      slug: d.slug || slugify(d.title),
+      action: 'removed',
+    });
+    emitPublic('listing:public', {
+      entityId: String(d._id),
+      status: 'removed',
+      slug: d.slug || slugify(d.title),
+      action: 'removed',
+    });
     res.json({ success: true, message: 'Listing removed (orders preserved)' });
   } catch (e) {
     next(e);
@@ -297,16 +334,36 @@ exports.adminSet = async (req, res, next) => {
     if (req.body.featured !== undefined) d.featured = !!req.body.featured;
     if (!d.slug) d.slug = await uniqueSlug(d.title, d._id);
     await d.save();
+    const sellerId = d.seller;
     if (req.body.status) {
       await notify(
-        d.seller,
+        sellerId,
         `Listing ${d.status}`,
         `"${d.title}" is now ${d.status}.`,
         d.status === 'approved' ? 'success' : 'warning',
         '/dashboard/seller/listings'
       );
     }
-    res.json({ success: true, data: withSlug(d) });
+    const populated = await Listing.findById(d._id)
+      .populate('category', 'name')
+      .populate('seller', 'name email')
+      .lean();
+    const out = withSlug(populated || d);
+    emitToAdminsAndUsers([sellerId], 'listing:updated', {
+      entityId: String(d._id),
+      status: d.status,
+      featured: Boolean(d.featured),
+      slug: out.slug,
+      action: 'moderated',
+    });
+    emitPublic('listing:public', {
+      entityId: String(d._id),
+      status: d.status,
+      featured: Boolean(d.featured),
+      slug: out.slug,
+      action: 'moderated',
+    });
+    res.json({ success: true, data: out });
   } catch (e) {
     next(e);
   }
