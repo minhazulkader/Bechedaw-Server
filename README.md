@@ -1,105 +1,179 @@
-# Bechedaw — Backend API (`Bechedaw-Server`)
+# Bechedaw — Server API
 
-Express.js and MongoDB REST API powering **Bechedaw**, handling authentication verification, role-based access control, marketplace listings, seller onboarding, orders, BDT Stripe Checkout verification, reviews, wishlist, notifications, and analytics.
+The backend API for Bechedaw, a community-based multi-vendor marketplace. It manages authentication verification, users, products, orders, payments, and marketplace operations.
 
-- **Live Backend API**: https://bechedaw-api-egt9.onrender.com
-- **Live Frontend Website**: https://bechedaw-marketplace.vercel.app
-- **Server repository**: https://github.com/minhazulkader/Bechedaw-Server
-- **Client repository**: https://github.com/minhazulkader/Bechedaw-Client
+**Repositories:** [Client](https://github.com/minhazulkader/Bechedaw-Client) · [Server](https://github.com/minhazulkader/Bechedaw-Server)
 
-## API Capabilities
+## Features
 
-- **Health**: `GET /health`
-- **Users** (`/api/users`): Profile fetch/update (`http(s)` validated `image` URL), admin user listing/search, ban/unban, role management.
-- **Categories** (`/api/categories`): Public listing, admin CRUD (whitelisted update fields, delete guard when listings reference a category).
-- **Listings** (`/api/listings`): Public browse with search, category (`ObjectId`-guarded), condition, location, BDT price range, sort, and pagination; featured list; canonical slug + MongoDB ID lookup; seller create/edit/soft-remove with stock management; admin moderation, sorting, and featuring.
-- **Seller Applications** (`/api/seller-applications`): Buyer apply (keeps buyer role until approved), own status lookup, admin review/approve/reject with status enum validation and audit timestamps.
-- **Orders** (`/api/orders`): Buyer order history, seller sales (paid-only confirm/ship guard), admin filterable orders (search, status, payment status, date range), ownership-checked detail & escaped printable HTML invoice (`/:id/invoice`), status transitions & refund flags.
-- **Payments** (`/api/payments`): Server-priced BDT Stripe Checkout session creation (`client_reference_id` + `customer_email`), idempotent server-side `/checkout-verify` (no webhooks) verifying buyer ownership, currency, and minor-unit total, atomic stock decrement, buyer payment history, and admin transactions list.
-- **Realtime Events** (`/api/events`): Role-aware authenticated SSE stream (`/stream`) and public catalog stream (`/public`).
-- **Wishlist** (`/api/wishlist`): User-scoped add (duplicate `409`), list, and remove.
-- **Reviews** (`/api/reviews`): Delivered-only, one-review-per-order enforcement, public listing reviews, buyer review history, and admin moderation.
-- **Notifications** (`/api/notifications`): User-scoped list, mark read, and mark all read.
-- **Dashboards** (`/api/dashboard`): MongoDB aggregation endpoints for Buyer (`/user`), approved Seller (`/seller`), and Admin (`/admin`).
-- **Assistant Context** (`/api/assistant/context`): Tokenized search returning live approved, in-stock listings (`$and` combined stock + keyword filter).
+- JWT/JWKS authentication verification
+- Role-based authorization for Buyer, Seller, and Admin
+- Product and category management
+- Product search, filtering, sorting, and pagination
+- Order creation and management
+- Seller order processing
+- Admin marketplace management
+- MongoDB-based dashboard analytics
+- Stripe Checkout and server-side payment verification
+- ImgBB image upload integration
+- Gemini API integration
+- Real-time updates using Server-Sent Events (SSE)
+- Centralized error handling and input validation
 
-## Tech Stack & Key npm Packages
+## Technology Stack
 
-- **Runtime & Framework**: Node.js, `express` 4, `dotenv`
-- **Database**: MongoDB with `mongoose` 8
-- **Auth Verification**: `jose` (Better Auth JWKS primary, pinned HS256 secret fallback) with per-request MongoDB user reload & ban check
-- **Payments**: `stripe` SDK 17 (BDT Checkout Sessions + server-side verification without webhooks)
-- **Security**: `helmet`, `cors`, `express-rate-limit` (600 req / 15 min), JSON limit `1mb`, `trust proxy` enabled, masked unexpected 5xx error messages
+- Node.js
+- Express.js
+- TypeScript
+- MongoDB
+- JWT / JWKS
+- jose
+- Stripe
+- ImgBB
+- Google Gemini API
 
 ## Project Structure
 
 ```text
 app/
-├── server.js
 ├── src/
-│   ├── app.js              # Express setup, middleware, route mounts, assistant context
-│   ├── config/seed.js      # Seeds categories (+ optional demo listings)
-│   ├── middleware/         # auth.middleware.js, errorHandler.js
-│   ├── module/             # categories, dashboard, listings, notifications,
-│   │                       # orders, payments, reviews, sellerApplications,
-│   │                       # users, wishlist
-│   └── utils/              # ApiError.js, notify.js
-└── .env.example
+│   ├── config/
+│   ├── controllers/
+│   ├── middleware/
+│   ├── models/
+│   ├── routes/
+│   ├── services/
+│   └── ...
+├── package.json
+└── README.md
 ```
 
-## Local Setup
+## Installation
 
-1. Install dependencies:
-   ```bash
-   npm install
-   ```
-2. Copy environment template and configure values (never commit `.env`):
-   ```bash
-   cp .env.example .env
-   ```
-3. Optional: seed default categories (adds demo listings only if `DEMO_SELLER_EMAIL` matches an approved seller):
-   ```bash
-   npm run seed
-   ```
-4. Start the server:
-   ```bash
-   npm run dev     # development (nodemon)
-   npm run start   # production (node server.js)
-   ```
-
-## Environment Variables
-
-Configure these in `.env` locally and in **Render → Environment** for production:
-
-| Variable | Required | Purpose |
-| --- | --- | --- |
-| `PORT` | Optional | HTTP port (defaults to `5000`; Render sets this automatically) |
-| `MONGODB_URI` | Yes | MongoDB connection string pointing to the `bechedaw` database (shared with frontend) |
-| `BETTER_AUTH_URL` | Yes | Frontend origin used to resolve JWKS at `<BETTER_AUTH_URL>/api/auth/jwks` |
-| `BETTER_AUTH_SECRET` | Yes | Shared secret matching `Bechedaw-Client` (HS256 fallback) |
-| `FRONTEND_URL` | Yes | Primary frontend origin used for Stripe redirect fallbacks |
-| `CORS_ORIGIN` | Yes | Comma-separated allowed frontend origins (no trailing slashes required) |
-| `STRIPE_SECRET_KEY` | For payments | Stripe secret key (`sk_test_...` for test mode); checkout returns `503` if unset |
-| `STRIPE_SUCCESS_URL` | Optional | Override success redirect (must include `{CHECKOUT_SESSION_ID}`) |
-| `STRIPE_CANCEL_URL` | Optional | Override cancel redirect (e.g. `<FRONTEND_URL>/listings?payment=cancelled`) |
-| `DEMO_SELLER_EMAIL` | Optional | Used only by `npm run seed` to attach sample listings to an approved seller |
-
-### MongoDB Configuration Notes
-- Use the **exact same** `MONGODB_URI` (including the `/bechedaw` database path) on both `Bechedaw-Client` and `Bechedaw-Server`.
-- Better Auth creates and manages `user`, `session`, `account`, and `verification` collections; Mongoose maps the same `user` collection and manages marketplace collections.
-
-## Verification Commands
+**Requirements:** Node.js, npm, and MongoDB.
 
 ```bash
-npm run check   # syntax check on server.js + loads src/app without crashing
-npm run start   # verify GET http://localhost:5000/health returns {"ok":true,"service":"bechedaw-api"}
+git clone https://github.com/minhazulkader/Bechedaw-Server.git
+cd Bechedaw-Server
+npm install
 ```
 
-## Deployment Notes (Render)
+Create a `.env` file in the project root:
 
-- Create a **Web Service** connected to `Bechedaw-Server`.
-- Build command: `npm install`
-- Start command: `npm run start`
-- Health check path: `/health`
-- Set `CORS_ORIGIN`, `FRONTEND_URL`, and `BETTER_AUTH_URL` to your deployed HTTPS frontend URL (no `localhost`).
-- Ensure MongoDB Atlas Network Access allows Render outbound connections.
+```env
+PORT=
+NODE_ENV=
+
+MONGODB_URI=
+MONGODB_DATABASE=
+
+AUTH_ISSUER=
+AUTH_AUDIENCE=
+AUTH_JWKS_URL=
+AUTH_JWT_ALGORITHM=
+
+STRIPE_SECRET_KEY=
+STRIPE_PRICE_ID=
+
+IMGBB_API_KEY=
+
+FRONTEND_URL=
+```
+
+Never commit `.env` files or expose private credentials.
+
+## Run Locally
+
+```bash
+npm run dev
+```
+
+Check the backend health endpoint:
+
+```text
+http://localhost:5000/health
+```
+
+Use the configured port if it differs from `5000`.
+
+## Authentication & Authorization
+
+The backend verifies JWTs using `jose` and the Better Auth JWKS endpoint.
+
+- Better Auth is configured only in the Next.js frontend.
+- Express verifies JWT signatures and validates the relevant token claims.
+- User roles and permissions are retrieved from MongoDB.
+- Protected endpoints enforce server-side role and ownership checks.
+
+| Role | Permissions |
+|---|---|
+| Buyer | Access personal orders, wishlist, reviews, and payments |
+| Seller | Manage own listings and relevant customer orders |
+| Admin | Manage users, products, and marketplace operations |
+
+Frontend role information is never trusted for backend authorization.
+
+## API Overview
+
+The backend provides endpoints for:
+
+| Area | Responsibility |
+|---|---|
+| Users | Profiles, account information, and user management |
+| Products | Listings, search, filters, and product management |
+| Orders | Order creation, tracking, and status updates |
+| Wishlist | Buyer wishlist management |
+| Reviews | Product reviews and ratings |
+| Payments | Checkout creation and payment verification |
+| Dashboard | Buyer, Seller, and Admin statistics |
+| Upload | Image upload and validation |
+| Events | Real-time notifications and synchronization |
+
+## Stripe Payment Flow
+
+Bechedaw uses Stripe Checkout with server-side payment verification.
+
+1. The authenticated user requests a Checkout Session.
+2. The backend creates the session using Stripe.
+3. The user completes payment through Stripe Checkout.
+4. Stripe redirects the user to the frontend success page.
+5. The backend retrieves and verifies the actual Checkout Session directly from Stripe.
+6. The backend validates payment ownership and status before updating the corresponding MongoDB records.
+
+**Important:** Payment verification does not use Stripe webhooks. The backend is the source of truth for payment status.
+
+## Database
+
+MongoDB stores marketplace information, including:
+
+- Users and roles
+- Product listings
+- Orders
+- Payments
+- Reviews
+- Wishlist
+- Notifications
+
+Database access, ownership checks, and protected operations are handled by the backend.
+
+## Deployment
+
+The backend is intended for Render deployment.
+
+Before deployment:
+
+- Configure MongoDB Atlas credentials.
+- Set the production environment variables.
+- Configure CORS for the frontend domain.
+- Set the correct JWT issuer, audience, and JWKS URL.
+- Configure Stripe and ImgBB credentials.
+- Verify the health endpoint.
+- Test authenticated API requests and payment verification.
+
+**Live API:** [Add Deployed Backend URL]
+
+**Frontend:** [Bechedaw-Client](https://github.com/minhazulkader/Bechedaw-Client)
+
+---
+
+**Bechedaw** — Community Buy & Sell Marketplace.
