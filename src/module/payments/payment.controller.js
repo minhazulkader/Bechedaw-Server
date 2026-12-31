@@ -136,10 +136,11 @@ async function finalizePaidCheckout({ session, payment, requireBuyerId = null })
   }
 
   await notify(order.seller, 'New sale', 'Payment verified for your item.', 'success', '/dashboard/seller/sales');
-  await notify(order.buyer, 'Payment successful', 'Payment verified. Seller will ship soon.', 'success', '/dashboard/user/orders');
+  await notify(order.buyer, 'Payment successful', 'Payment verified. Seller will ship soon.', 'success', `/dashboard/user/orders/${order._id}`);
 
   emitToAdminsAndUsers([order.buyer, order.seller], 'order:updated', {
     entityId: String(order._id),
+    orderStatus: orderConfirmed.matchedCount ? 'confirmed' : order.orderStatus,
     paymentStatus: 'paid',
     action: 'paid',
   });
@@ -302,10 +303,24 @@ exports.verify = async (req, res, next) => {
       payment,
       requireBuyerId: req.user._id,
     });
+    const orderQuery = Order.findById(updated.order);
+    const orderDoc =
+      orderQuery && typeof orderQuery.populate === 'function'
+        ? await orderQuery.populate('listing', 'title images').lean()
+        : await orderQuery;
+    const summary = {
+      orderId: String(updated.order),
+      orderStatus: orderDoc?.orderStatus || 'confirmed',
+      paymentStatus: updated.status,
+      amount: updated.amount,
+      currency: updated.currency || 'bdt',
+      transactionId: updated.transactionId || updated.stripePaymentIntent || '',
+      listingTitle: orderDoc?.listing?.title || '',
+    };
     if (alreadyProcessed) {
-      return res.json({ success: true, message: 'Already verified', data: updated });
+      return res.json({ success: true, message: 'Already verified', data: updated, summary });
     }
-    res.json({ success: true, data: updated });
+    res.json({ success: true, data: updated, summary });
   } catch (e) {
     next(e);
   }
@@ -320,7 +335,8 @@ exports.listAdmin = async (req, res, next) => {
         .populate('buyer', 'name email')
         .populate('seller', 'name email businessName')
         .sort({ createdAt: -1 })
-        .limit(200),
+        .limit(200)
+        .lean(),
     });
   } catch (e) {
     next(e);
@@ -329,7 +345,10 @@ exports.listAdmin = async (req, res, next) => {
 
 exports.listMine = async (req, res, next) => {
   try {
-    res.json({ success: true, data: await Payment.find({ buyer: req.user._id }).sort({ createdAt: -1 }) });
+    res.json({
+      success: true,
+      data: await Payment.find({ buyer: req.user._id }).sort({ createdAt: -1 }).lean(),
+    });
   } catch (e) {
     next(e);
   }
